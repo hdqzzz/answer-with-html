@@ -8,7 +8,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -403,6 +403,57 @@ test('export: Download PNG saves the page as a PNG named after the title, and wr
   assert.equal(r.label, r.saved, 'and reports the save');
 });
 
+for (const template of ['doc', 'sheet']) test(`export: real ${template} PNG dimensions stay unchanged after narrowing`, { skip: SKIP }, async () => {
+  const doc = join(tmp, 'reader.html');
+  writeFileSync(doc, renderDoc('---\ncols: 3\n---\n\n' + Array.from({ length: 60 }, (_, i) => `## Card ${i}\n\nReading width regression with content.`).join('\n\n'), { template }, {}, { resize: true }).html);
+  await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
+  try {
+    await load(pathToFileURL(doc).href);
+    const width = () => evaluate("document.querySelector('main[data-am-resizable]').getBoundingClientRect().width");
+    const defaultWidth = await width();
+    const handles = () => evaluate("[...document.querySelectorAll('.am-width-handle')].map(h => ({ hidden: h.hidden, display: getComputedStyle(h).display }))");
+    await wait("document.querySelectorAll('.am-width-handle').length === 2 && document.querySelector('.am-width-handle').getBoundingClientRect().height > 0", 'width handles');
+    const originalHandles = await handles();
+    assert.equal(originalHandles.length, 2);
+    await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: tmp });
+    const pngPath = join(tmp, 'answer-me-with-html.png');
+    const downloadPng = async () => {
+    rmSync(pngPath, { force: true });
+    await evaluate(`(() => { ${UI} download.click(); })()`);
+    for (let i = 0; i < 200 && !existsSync(pngPath); i++) await new Promise(r => setTimeout(r, 50));
+    assert.ok(existsSync(pngPath), 'the browser downloaded a PNG');
+    const png = readFileSync(pngPath);
+    const dimensions = await evaluate(`(async () => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,${png.toString('base64')}';
+      await image.decode();
+      return { width: image.naturalWidth, height: image.naturalHeight };
+    })()`);
+    return dimensions;
+    };
+    const baseline = await downloadPng();
+    assert.equal(await width(), defaultWidth);
+    assert.deepEqual(await handles(), originalHandles);
+    await evaluate("(() => { const input = document.querySelector('.am-width-panel input[type=number]'); input.value = '700'; input.dispatchEvent(new Event('change', { bubbles: true })); })()");
+    await wait("document.querySelector('main[data-am-resizable]').getBoundingClientRect().width === 700", 'narrow reader width');
+    await new Promise(r => setTimeout(r, 300));
+    const narrowedHandles = await handles();
+    await evaluate('window.scrollTo(0, document.documentElement.scrollHeight)');
+    const scrollBefore = await evaluate('window.scrollY');
+    assert.ok(scrollBefore > 0, 'the long page is scrolled to the bottom');
+    assert.equal(await evaluate('Math.ceil(window.scrollY + window.innerHeight) >= document.documentElement.scrollHeight'), true, 'the viewport is at the bottom');
+    const narrowed = await downloadPng();
+    await wait("document.querySelector('[data-am=export]').getAttribute('aria-busy') !== 'true'", 'export to finish');
+    assert.equal(await evaluate('window.scrollY'), scrollBefore, 'the scroll position is restored after export');
+    assert.deepEqual(narrowed, baseline, 'decoded PNG width and height match the default export');
+    assert.ok(baseline.width > 0 && baseline.height > 0);
+    assert.equal(await width(), 700, 'the original page remains resized');
+    assert.deepEqual(await handles(), narrowedHandles, 'handles are restored');
+  } finally {
+    await send('Emulation.clearDeviceMetricsOverride');
+  }
+});
+
 test('export: a title in another script keeps its letters in the file name', { skip: SKIP }, async () => {
   await load(pathToFileURL(file).href);
   const r = await evaluate(CLICK_DOWNLOAD('性能报告: Q3 / Mój raport'));
@@ -671,4 +722,136 @@ test('copy-image: constrained code block keeps max-height and hides overflow wit
   assert.equal(r.preStyle.maxHeight, '40px', 'constrained pre max-height is preserved');
   assert.ok(r.preStyle.height && r.preStyle.height !== 'auto', 'constrained pre height is preserved and not reset to auto');
   assert.equal(r.withinBounds, true, `paragraph bottom (${r.pRect?.bottom}) is within panel bottom (${r.panelRect?.bottom})`);
+});
+
+const EXPORT_WITH_COMMENT = `(async () => {
+  ${UI}
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const origSrc = Object.getOwnPropertyDescriptor(Image.prototype, 'src');
+  const origDraw = CanvasRenderingContext2D.prototype.drawImage;
+  const origClick = HTMLAnchorElement.prototype.click;
+  let svgSrc = null;
+  let canvasSize = null;
+  Object.defineProperty(Image.prototype, 'src', {
+    set(val) {
+      if (typeof val === 'string' && val.startsWith('data:image/svg+xml')) svgSrc = decodeURIComponent(val.split(',')[1]);
+      origSrc.set.call(this, val);
+    },
+    get() { return origSrc.get.call(this); },
+    configurable: true,
+  });
+  CanvasRenderingContext2D.prototype.drawImage = function (...args) { canvasSize = { width: this.canvas.width, height: this.canvas.height }; return origDraw.apply(this, args); };
+  HTMLAnchorElement.prototype.click = function () {};
+  const exportPng = async () => {
+    svgSrc = null;
+    canvasSize = null;
+    download.click();
+    for (let i = 0; i < 400 && !(svgSrc && canvasSize); i++) await sleep(25);
+    for (let i = 0; i < 200 && toggle.getAttribute('aria-busy') === 'true'; i++) await sleep(25);
+    const doc = new DOMParser().parseFromString(svgSrc, 'image/svg+xml');
+    const panel = doc.querySelector('.am-panel');
+    return {
+      svgWidth: doc.documentElement.getAttribute('width'),
+      svgHeight: doc.documentElement.getAttribute('height'),
+      canvasSize,
+      panelHeight: panel.style.height,
+      boxes: doc.querySelectorAll('.am-comment').length,
+      buttons: doc.querySelectorAll('.am-comment-btn').length,
+      textareas: doc.querySelectorAll('textarea').length,
+    };
+  };
+  try {
+    const closed = await exportPng();
+    const commentBtn = document.querySelector('.am-panel .am-comment-btn');
+    commentBtn.click();
+    const textarea = document.querySelector('.am-panel .am-comment textarea');
+    textarea.value = 'Please check the value of 42.';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    const open = await exportPng();
+    return {
+      closed,
+      open,
+      live: {
+        boxHidden: document.querySelector('.am-panel .am-comment').hidden,
+        boxDisplayed: getComputedStyle(document.querySelector('.am-panel .am-comment')).display !== 'none',
+        buttonDisplayed: getComputedStyle(commentBtn).display !== 'none',
+        expanded: commentBtn.getAttribute('aria-expanded'),
+        value: textarea.value,
+      },
+    };
+  } finally {
+    Object.defineProperty(Image.prototype, 'src', origSrc);
+    CanvasRenderingContext2D.prototype.drawImage = origDraw;
+    HTMLAnchorElement.prototype.click = origClick;
+  }
+})()`;
+
+test('export: Download PNG leaves the comment box and button out, keeps the size of a page with no box open, and the live box stays', { skip: SKIP }, async () => {
+  await load(pathToFileURL(file).href);
+  const r = await evaluate(EXPORT_WITH_COMMENT);
+  for (const [name, shot] of [['no box open', r.closed], ['a box open', r.open]]) {
+    assert.deepEqual([shot.boxes, shot.buttons, shot.textareas], [0, 0, 0], `${name}: the picture has no comment box, comment button or textarea (${JSON.stringify(shot)})`);
+  }
+  assert.equal(r.open.svgHeight, r.closed.svgHeight, `the picture is as tall with a box open as with none (${JSON.stringify(r)})`);
+  assert.equal(r.open.svgWidth, r.closed.svgWidth, 'and as wide');
+  assert.deepEqual(r.open.canvasSize, r.closed.canvasSize, 'the PNG has the same pixel size');
+  assert.equal(r.open.panelHeight, r.closed.panelHeight, `the panel with the box has the same height as without (${JSON.stringify(r)})`);
+  assert.deepEqual(r.live, { boxHidden: false, boxDisplayed: true, buttonDisplayed: true, expanded: 'true', value: 'Please check the value of 42.' }, 'afterwards the page still shows the open box with the typed text');
+});
+
+// Open the first panel's comment box once the layout has settled, scroll to the end and, when asked, Download PNG.
+const OPEN_SCROLL_EXPORT = (exportToo) => `(async () => {
+  ${UI}
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  await document.fonts.ready;
+  await sleep(600);
+  const button = document.querySelector('.am-panel .am-comment-btn');
+  const closed = document.documentElement.scrollHeight;
+  button.click();
+  await sleep(50);
+  const open = document.documentElement.scrollHeight;
+  if (!${exportToo}) return { closed, open };
+  let downloaded = false;
+  const origClick = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () { downloaded = true; };
+  try {
+    window.scrollTo(0, open);
+    await sleep(50);
+    const before = window.scrollY;
+    download.click();
+    for (let i = 0; i < 400 && !downloaded; i++) await sleep(25);
+    for (let i = 0; i < 200 && toggle.getAttribute('aria-busy') === 'true'; i++) await sleep(25);
+    await sleep(50);
+    return { closed, open, innerHeight, downloaded, before, after: window.scrollY, boxOpen: button.getAttribute('aria-expanded') };
+  } finally {
+    HTMLAnchorElement.prototype.click = origClick;
+  }
+})()`;
+
+test('export: Download PNG leaves the page where the reader scrolled it, on a page that fits the window once the comment box is hidden', { skip: SKIP }, async () => {
+  // A doc page: one column, so its height does not depend on the window's.
+  const doc = join(tmp, 'doc.html');
+  writeFileSync(doc, renderDoc('---\nlang: en\ntemplate: doc\n---\n## A\nThe value is 42.\n\n## B\nA second panel.\n\n## C\nA third panel.\n', {}, {}, {}).html);
+  const viewport = (height) => send('Emulation.setDeviceMetricsOverride', { width: 1024, height, deviceScaleFactor: 1, mobile: false });
+  const fresh = async () => {
+    await load(pathToFileURL(doc).href);
+    await evaluate('localStorage.clear()');
+    await load(pathToFileURL(doc).href);
+  };
+  try {
+    await viewport(200);
+    await fresh();
+    const { closed, open } = await evaluate(OPEN_SCROLL_EXPORT(false));
+    // Hiding the box for the picture then makes the page fit the window: the browser scrolls it to the top, and scroll anchoring
+    // does not bring the reader back from there.
+    await viewport(Math.round((closed + open) / 2));
+    await fresh();
+    const r = await evaluate(OPEN_SCROLL_EXPORT(true));
+    assert.equal(r.downloaded, true, `the export finished with a download (${JSON.stringify(r)})`);
+    assert.ok(r.closed <= r.innerHeight && r.before > 0, `the case is real: the page fits the window with no box open and scrolls with one (${JSON.stringify(r)})`);
+    assert.equal(r.after, r.before, `the page stays where the reader scrolled it (${JSON.stringify(r)})`);
+    assert.equal(r.boxOpen, 'true', 'and the box stays open');
+  } finally {
+    await send('Emulation.clearDeviceMetricsOverride');
+  }
 });

@@ -1,6 +1,6 @@
 # Answer with HTML
 
-A personally maintained edition of [QingYunA/answer-me-with-html](https://github.com/QingYunA/answer-me-with-html), updated through upstream v0.6.4 (`4ad3973`). The rendering engine and its MIT attribution are preserved.
+A personally maintained edition of [QingYunA/answer-me-with-html](https://github.com/QingYunA/answer-me-with-html), updated through upstream v0.6.5 (`2025df5`). The rendering engine and its MIT attribution are preserved.
 
 ## What this edition changes
 
@@ -73,7 +73,6 @@ The projects other than the source engine informed the editorial approach; their
 
 <h1 align="center">Answer me with HTML</h1>
 
-<h1 align="center">Answer me with HTML</h1>
 <!-- <p align="center">
   <img src="docs/images/text-vs-page.png" alt="The same TCP question answered in plain text and with the skill: a wall of terminal text on the left, one readable page with diagrams on the right" width="100%">
 </p> -->
@@ -238,7 +237,7 @@ Change settings with a slash command. There are no config files to edit by hand.
 | Any agent | `/answer-me-with-html config open off`, or just say "stop opening the browser" |
 | Terminal | `am config` to view, `am config set open off` to change, `am config reset` to restore defaults |
 
-The settings are `open` (open pages in the browser), `theme`, `mode` (light or dark), `style` (writing check), `scale` (text size on the page; diagrams and charts grow with it), `pages_dir` (output folder for pages), `update_check`, `close_after_reply` (close the tab after the reply is copied) and `voice` (video narration). Defaults and values: [reference](docs/reference.md#settings).
+The settings are `open` (open pages in the browser), `theme`, `mode` (light or dark), `style` (writing check), `scale` (text size on the page; diagrams and charts grow with it), `resize` (reader-controlled page width), `pages_dir` (output folder for pages), `update_check`, `close_after_reply` (close the tab after the reply is copied) and `voice` (video narration). Defaults and values: [reference](docs/reference.md#settings).
 
 ## Always-on mode (recommended)
 

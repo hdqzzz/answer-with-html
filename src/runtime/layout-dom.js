@@ -243,6 +243,15 @@ if (panels.length > 1) {
   };
   justify();
   addEventListener('resize', later);
+  let widthFrame = 0;
+  addEventListener('am-reader-width', () => {
+    if (widthFrame) return;
+    clearTimeout(timer);
+    widthFrame = requestAnimationFrame(() => {
+      widthFrame = 0;
+      justify();
+    });
+  });
   // A reader's text size changes every panel's text widths and heights, so the sheet is planned again like a resize.
   addEventListener('am-scale', later);
   addEventListener('beforeprint', () => {
@@ -255,8 +264,11 @@ if (panels.length > 1) {
   });
   printQuery.addEventListener('change', (e) => (e.matches ? toPrint() : later()));
   // Late changes to panel heights: web fonts arriving, and images inside the grid finishing their load (load does not bubble, so capture it).
+  // Only images: a <style> or <iframe> fires load again each time the layout moves its panel into or out of a column, which would loop.
   document.fonts?.ready.then(later);
-  grid.addEventListener('load', later, true);
+  grid.addEventListener('load', (e) => {
+    if (e.target instanceof HTMLImageElement || e.target instanceof SVGImageElement) later();
+  }, true);
   // Switching theme changes paddings and fonts, hence panel heights.
   document.querySelector('[data-am="theme"]')?.addEventListener('click', later);
 }

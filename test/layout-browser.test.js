@@ -252,6 +252,28 @@ ${fillerEn('B', 2)}
 \`\`\`html
 <img alt="dot" width="20" height="20" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Crect width='20' height='20'/%3E%3C/svg%3E">
 \`\`\``,
+  // Issue #474: a <style> fires load each time its panel moves into or out of a stacked column.
+  // Two short panels together match the tall panel's height, independent of the theme's text metrics.
+  'style-in-column.en': `---
+title: Style in a stacked panel
+cols: 2
+lang: en
+---
+## A Tall
+\`\`\`html
+<div style="height: 1300px"></div>
+\`\`\`
+
+## B Short with style
+\`\`\`html
+<style>html{--zz:1}</style>
+<div style="height: 620px"></div>
+\`\`\`
+
+## C Short
+\`\`\`html
+<div style="height: 620px"></div>
+\`\`\``,
 };
 
 // A status note that is one long word with no spaces, in a box narrower than the word. A table cell would grow to the word's width
@@ -421,7 +443,7 @@ before(() => {
     return { name, file: out, ids: [...html.matchAll(/<section class="am-panel[^"]*" id="(panel-[^"]+)"/g)].map((m) => m[1]) };
   };
   const examples = readdirSync(join(ROOT, 'examples'))
-    .filter((f) => f.endsWith('.md') && !f.startsWith('video-') && !/^template: doc/m.test(readFileSync(join(ROOT, 'examples', f), 'utf8')))
+    .filter((f) => f.endsWith('.md') && !f.startsWith('video-') && !/^template: (doc|explorer)/m.test(readFileSync(join(ROOT, 'examples', f), 'utf8')))
     .map((f) => render(join(ROOT, 'examples', f), f.replace(/\.md$/, '')));
   mkdirSync(join(tmp, 'drafts'));
   const stress = Object.entries({ ...STRESS, ...PADDED }).map(([name, text]) => {
@@ -879,6 +901,21 @@ test('e2e: a late image load or a late font load lays the page out again', { ski
   } finally {
     await page('Page.removeScriptToEvaluateOnNewDocument', { identifier });
   }
+});
+
+test('e2e: a <style> in a panel that the layout moves into a column does not lay the page out again and again', { skip: SKIP, timeout: 60000 }, async () => {
+  if (!cdp) await launch();
+  const p = special['style-in-column.en'];
+
+  await open(p.file, 1700);
+  await waitFor(SETTLED, 'style-in-column.en to lay out');
+  assert.ok(await evaluate("!!document.querySelector('.am-col style')"), 'the panel with the <style> sits in a column, as in the issue');
+  await sleep(RESIZE_DELAY_MS * 3);
+  await evaluate(WATCH);
+  await evaluate('window.scrollTo(0, 300)');
+  await sleep(RESIZE_DELAY_MS * 6);
+  assert.equal(await evaluate('window.__layoutPasses'), 0, 'no layout pass after the page settled');
+  assert.equal(await evaluate('Math.round(scrollY)'), 300, 'the scroll position stays where the reader put it');
 });
 
 test('e2e: doc pages have no sheet grid and stay untouched', { skip: SKIP, timeout: 60000 }, async () => {
