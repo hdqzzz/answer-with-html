@@ -205,11 +205,11 @@
     // for image export); the page goes live again right after.
     const live = [...document.querySelectorAll('.am-steps--live')];
     for (const el of live) el.classList.remove('am-steps--live');
-    // The comment boxes and buttons are print chrome too. Hidden on the live page while the picture is measured and cloned, they leave
-    // no blank space: the inlined computed heights then match a page with no box open.
-    const hideComments = document.createElement('style');
-    hideComments.textContent = '.am-comment-btn, .am-comment, .am-width-handle { display: none !important; }';
-    document.head.append(hideComments);
+    // Hide controls and the header's toolbar spacer before measuring: a picture has no toolbar,
+    // and its changing status label must not change the height of the exported title.
+    const hideChrome = document.createElement('style');
+    hideChrome.textContent = '.am-comment-btn, .am-comment, .am-width-handle, .am-head::before { display: none !important; }';
+    document.head.append(hideChrome);
     let width;
     let height;
     let svg;
@@ -239,7 +239,7 @@
       height = Math.max(1, Math.ceil(Math.max(rect.height, main.scrollHeight)));
       svg = buildSvg(width, height);
     } finally {
-      hideComments.remove();
+      hideChrome.remove();
       for (const el of live) el.classList.add('am-steps--live');
       if (readerWidth || fullWidth) {
         if (readerWidth) main.style.setProperty('--am-reader-width', readerWidth);

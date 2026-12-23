@@ -787,8 +787,16 @@ const EXPORT_WITH_COMMENT = `(async () => {
 })()`;
 
 test('export: Download PNG leaves the comment box and button out, keeps the size of a page with no box open, and the live box stays', { skip: SKIP }, async () => {
-  await load(pathToFileURL(file).href);
-  const r = await evaluate(EXPORT_WITH_COMMENT);
+  // At this width the toolbar's status label can change how much space is left for the title.
+  await send('Emulation.setDeviceMetricsOverride', { width: 765, height: 580, deviceScaleFactor: 1, mobile: false });
+  let r;
+  try {
+    await load(pathToFileURL(file).href);
+    await evaluate('document.fonts.ready.then(() => new Promise(r => setTimeout(r, 600)))');
+    r = await evaluate(EXPORT_WITH_COMMENT);
+  } finally {
+    await send('Emulation.clearDeviceMetricsOverride');
+  }
   for (const [name, shot] of [['no box open', r.closed], ['a box open', r.open]]) {
     assert.deepEqual([shot.boxes, shot.buttons, shot.textareas], [0, 0, 0], `${name}: the picture has no comment box, comment button or textarea (${JSON.stringify(shot)})`);
   }
