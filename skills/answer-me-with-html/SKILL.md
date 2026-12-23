@@ -9,10 +9,9 @@ description: >-
   structure, state machine, lifecycle, history); any comparison, trade-off or decision with pros and
   cons; any diagnosis, review or investigation, especially with several causes or findings to rank;
   any answer with a table, a numbered or ranked list, steps, branches or several sections; or when the
-  user says "I don't get it / draw it / explain visually / 讲讲原理 / 没看懂 / 画个图". When in doubt, use it: a
-  page is quick and cheap to make. Also for explainer videos ("make a video", "做个视频") and for changing
-  its settings. Skip only for small talk, a trivial one-line answer, or when the user asks for plain
-  text.
+  user says "I don't get it / draw it / explain visually / 讲讲原理 / 没看懂 / 画个图". Also for explainer videos
+  ("make a video", "做个视频") and settings. Skip small talk, trivial one-line answers and plain-text
+  requests. When a task already defines its own deliverable and how to produce it, follow that workflow.
 ---
 
 # Answer me with HTML: answer a complex question with one HTML page
@@ -30,6 +29,8 @@ Arguments for this call: `$ARGUMENTS`
 When the arguments start with `config`, `dingtalk`, `clean` or `update`, or the user asks to change a setting, clean up pages or update this skill: read `${CLAUDE_SKILL_DIR}/references/settings.md` and follow it. That turn produces no page.
 
 ## 1. Decide: produce a page or not
+
+These rules cover general visual explanations. If a task already has its own publishing or rendering workflow, use that workflow alone unless the user asks for a separate explainer.
 
 Produce a page if any of these is true:
 - There are ≥3 interrelated concepts, and the reader needs to see how they relate.
@@ -74,7 +75,7 @@ On every other host the token is left as it stands or comes out empty. There, be
 
 Keep the default output; it needs no flag. If the session cannot write to `~/.answer-me-with-html/pages` (a sandbox that allows writes only in the workspace), the CLI saves the page in a private folder in the system temporary folder and says so on a `!` line; the system may clear that folder. Add `-o "<absolute-workspace-path>/.tmp/answers/topic.html"` to `render -` before the heredoc only when the user wants the page in the workspace or the render fails with `Cannot write the page`. `-o` names an HTML file, not a folder; the CLI creates missing parent directories. Use `AM_HOME` only when the whole data directory must move.
 
-1. Group the content into coherent sections. Keep a point and the explanation that supports it together. Prefer `template: doc` for connected explanations and research reports; use `sheet` for a board or comparison. Let the content decide the section count.
+1. Keep each point with its explanation. Prefer `template: doc` for connected sections and `sheet` for a board or side-by-side comparison. Let the content decide the section count.
    The draft language follows the language of the user's question: an English question gets an English draft, a Chinese question a Chinese draft, a Japanese question a Japanese draft. The page button labels, `<html lang>` and the STE check rules switch automatically by the draft language (a draft containing kana counts as Japanese); STE applies the English or Chinese rules to each sentence by its language (Japanese sentences get only the sentence-length and paragraph-length checks, with the same character limits as Chinese; any other language gets only those two checks, counted in words). To set the language yourself, write `lang:` in the frontmatter: `en`, `zh` (Simplified Chinese), `zh-Hant` or `zh-TW` (Traditional Chinese), `ja`, or any other language tag such as `fr` or `ko`. Detection reads Chinese (Simplified, or Traditional when the text has characters written in only one form), Japanese, Korean, and Cyrillic, Arabic, Hebrew, Thai and Greek text, and reads all Latin-script text as English. Declare the language when the user writes a Latin-script language other than English, when a Chinese text is too short or too plain to show Traditional characters, or when an exact tag matters (Arabic script also writes Persian, Cyrillic also Ukrainian). A language without its own labels still gets the right `<html lang>`, with English page labels.
 2. Choose components by the shape of the information (see section 4).
 3. Render in one go with a heredoc:
@@ -178,10 +179,9 @@ Write a component as a fenced code block (```` ```flow ```` … ```` ``` ````); 
 For `api`, field syntax is `name type [required|optional] | description`. The first unescaped `|` starts the description; write `\|` only for a literal pipe in a type, such as `string \| null`.
 
 Selection rules:
-- Start with the answer, then explain the main reasons and a concrete example where useful. A reader should understand the point without opening a disclosure.
-- One section, one coherent question. Keep related reasoning together; do not fragment it into small conclusion-only cards. Group or split a long page without dropping key information.
+- Give each section one reader question. Use headings that let readers follow the explanation at a glance.
 - When converting an existing document, draft or answer to HTML, preserve its sections, table rows and facts unless the user asks to summarize or change them. Use `template: doc` or split a long page if needed.
-- Make each chart or diagram answer a clear question. In comparisons, identify the current or proposed method, its comparison and the key difference. Show how to read one example when useful; keep unrelated experimental variants out of the main figure.
+- Give each chart or diagram a clear purpose. Label what readers should compare and highlight the key difference. Show how to read one example when useful.
 - `span` is a hint. In a browser the sheet sizes each panel to its content and fills every row, so write no `span` for a wide table or diagram. Write `span` only for a panel that must stand out (`span` = `cols` gives it a row of its own). `span` and `rows` are whole numbers; a fraction such as `span=2.5` is an error. `rows` applies only to the plain grid (without JavaScript, in print and on narrow screens); the browser layout ignores it.
 - To show what a plan, refactor or PR summary changes in structure, write one `flow`, `state`, `tree`, `er` or `api` and mark the changed lines with `+ `, `- ` or `~ `, not a before and an after. Leave unchanged lines bare. The page shows colors, badges and counts in its Changes view and adds a Before / After switch that shows the plain diagram on either side. To change a link or a relationship, remove the old one with `-` and add the new one with `+`. A name that starts with `- ` needs brackets in `flow` (`[- Gateway]`) or `\- item` in `tree`. A marked entity gives its fields its marker; a marked field does not mark its entity. In `api`, added or removed endpoints and sections pass their marker to their children. Write paired `-` old and `+` new definitions to preserve exact changes; `~` alone has no old value. See `am help flow`, `am help state`, `am help tree`, `am help er` and `am help api`.
 - Quote code that exists with `src=` and `lines=`: the CLI reads the lines, so you type no code and the code is real. Use a path inside the current folder; files outside it are refused. Pick the 10–40 lines that make the point. Mark code that does not exist yet as a sketch in `title=`. In a diff block every line starts with `+`, `-`, a space or `@@`; do not cut lines with `...`, split the diff into two hunks. The render lists every file it embedded; tell the user before they share a page that holds private code. See `am help code`.
@@ -203,17 +203,16 @@ A reply starts with `# Re: <page title>` and lists `Decisions`, `Comments` and `
 
 Every sentence on the page gives the reader one fact they need. The idea comes from [ASD-STE100](https://www.asd-ste100.org/) (Simplified Technical English), a controlled English for aircraft manuals. This section takes its principles, not its full rule set; some rules are adapted from [ste-zh](https://github.com/dualface/ste-zh).
 
-Apply the following principles where relevant; they do not prescribe fixed sections or a report checklist. For concrete wording examples, see `references/readable-explanations.md`.
+Adapt the explanation to the reader. See `references/readable-explanations.md` for examples.
 
-- Put the main point, the reasons needed to understand it, and a useful concrete example directly in the body. Connect them in ordinary prose; do not require separate labels or a fixed template for each.
-- Organize the report around the reader's question and goal, not experiment order or a list of cases. Match depth to the audience: explain practical effects for business readers, and retain implementation mechanisms and technical substance for technical readers. Connect capabilities to the problem they solve.
-- Preserve causal links, important conditions, exceptions, trade-offs, numbers and units. Shorten wording, not meaning. If the explanation needs more room, split sentences or sections instead of deleting key support.
-- When explaining a change, connect the original problem and its cause, when known, to what changed, how it addresses the problem and the resulting behavior. Explain the distinct purpose of each mechanism when several work together. Keep observed results separate from an expected effect.
-- Support improvement claims with a meaningful comparison and the practical change, including relevant costs. Give the scope, time range and denominator needed to interpret key numbers. Distinguish observed behavior changes from score changes; a case explains a result but does not replace the overall comparison.
-- Put optional source collections, full comparison tables, extra examples and implementation details in native `<details>` disclosures. Use a specific label that says what will open. Keep the main reason and any condition that changes the conclusion visible. Read `references/readable-explanations.md` when writing a disclosure.
+- Lead with the answer. On a long page, give the overview before the details. Keep the main reason, a useful example and any condition that changes the answer visible.
+- When revising, preserve the agreed purpose and facts. Reduce emphasis through placement. Simplify wording without losing causes, trade-offs, numbers or units.
+- When explaining a change, show what changed, why and how it affects the reader. Distinguish what happened from what is expected.
+- Put the context needed to read a number beside it, such as the time period, unit or denominator.
+- Use native `<details>` with specific labels for full records, extra examples, sources and implementation details. Read `references/readable-explanations.md` when writing a disclosure. Check that the reader can still explain the result and why it matters with every disclosure closed.
 - Do not add evidence-status badges, confidence counters, review cards or audit checklists by default. Use them only when the user asks for that form. Explain relevant uncertainty or limitations naturally beside the claim.
-- Start with the answer. Do not open with a preamble ("Here is an overview", `下面我来介绍`), and do not end with a summary or "hope this helps". The page ends when the facts end.
-- Write the finished material in the requested voice: objective prose for a formal report, conversational wording for a message when requested. Omit drafting instructions, process narration and defensive disclaimers unrelated to the reader's judgment. Keep relevant limits beside the claim and retain useful source links. Put long raw records in optional details.
+- Omit preambles ("Here is an overview", `下面我来介绍`) and closing recaps or "hope this helps". The page ends when the facts end.
+- Use the requested voice. Omit drafting instructions, process narration and unrelated disclaimers. Retain useful source links.
 - Use text to explain what a table or diagram means. Omit prose that only repeats its labels.
 - Use short, connected sentences and concrete actions: say who sees or does what, and what happens as a result. Explain necessary technical terms on first use, and avoid improvised nicknames or abstract slogans. Call one thing by one name throughout.
 - Write steps as commands, one action each, with the condition first: "If the build fails, read the log."
