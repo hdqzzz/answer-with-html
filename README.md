@@ -1,6 +1,6 @@
 # Answer with HTML
 
-A personally maintained edition of [QingYunA/answer-me-with-html](https://github.com/QingYunA/answer-me-with-html), updated through upstream v0.6.5 (`2025df5`). The rendering engine and its MIT attribution are preserved.
+A personally maintained edition of [QingYunA/answer-me-with-html](https://github.com/QingYunA/answer-me-with-html), updated through upstream v0.6.6 (`0cb929d`). The rendering engine and its MIT attribution are preserved.
 
 ## What this edition changes
 
